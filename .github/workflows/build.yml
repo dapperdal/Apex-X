@@ -1,7 +1,16 @@
 name: Apex X Build (Tangorpro)
 
 on:
-  workflow_dispatch: # Manual start button
+  workflow_dispatch:
+    inputs:
+      CLEAN_BUILD:
+        description: 'Clean build (removes out directory)'
+        required: false
+        default: 'no'
+        type: choice
+        options:
+          - 'yes'
+          - 'no'
 
 jobs:
   build:
@@ -10,30 +19,82 @@ jobs:
       - name: Checkout Repo
         uses: actions/checkout@v4
 
-      - name: Setup Crave
-        env:
-          CRAVE_CONF: ${{ secrets.CRAVE_CONF }}
+      - name: Check Crave Credentials
         run: |
-          curl -sL https://raw.githubusercontent.com/accupara/crave/master/get_crave.sh | bash
-          sudo install -m 0755 crave /usr/local/bin
-          mkdir -p $HOME/.config/crave
-          echo "$CRAVE_CONF" > $HOME/.config/crave/crave.conf
-          chmod 600 $HOME/.config/crave/crave.conf
-          # Verify crave is installed
-          crave --version || true
+          if [[ -z "${{ secrets.CRAVE_USERNAME }}" || -z "${{ secrets.CRAVE_TOKEN }}" ]]; then
+            echo "::error::Crave credentials not configured!"
+            echo "Please add CRAVE_USERNAME and CRAVE_TOKEN secrets to your repository."
+            echo "Get these from https://foss.crave.io -> API Keys section"
+            exit 1
+          fi
+          echo "Crave credentials found!"
 
-      - name: Build Apex X
+      - name: Setup Crave CLI
         run: |
-          crave -c $HOME/.config/crave/crave.conf run -- "
-            # Initialize and Sync Latest Source
-            repo init -u https://github.com/Evolution-X/manifest -b vic --git-lfs ;
-            repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags ;
-            
-            # BRANDING: Change Evolution X to Apex X
-            grep -rli 'Evolution X' vendor/evolution | xargs -i@ sed -i 's/Evolution X/Apex X/g' @ ;
-            
-            # Start Compilation
-            source build/envsetup.sh ;
-            lunch evolution_tangorpro-userdebug ;
-            m evolution
+          mkdir -p ${HOME}/bin
+          curl -s https://raw.githubusercontent.com/accupara/crave/master/get_crave.sh | bash -s --
+          mv ${PWD}/crave ${HOME}/bin/
+          sudo ln -sf ${HOME}/bin/crave /usr/bin/crave
+
+          # Create crave.conf from secrets
+          cat > ${PWD}/crave.conf << EOF
+          {
+            "username": "${{ secrets.CRAVE_USERNAME }}",
+            "headers": {
+              "Content-Type": "application/json",
+              "Authorization": "${{ secrets.CRAVE_TOKEN }}",
+              "User-Agent": "Crave"
+            },
+            "projects": [],
+            "server": "https://foss.crave.io/api"
+          }
+          EOF
+
+          # Verify crave installation
+          crave --version
+
+      - name: Build Apex X with Crave
+        run: |
+          # Use a LineageOS 21 base project that supports tangorpro
+          crave -c ${PWD}/crave.conf run --no-patch -- "
+            # Clean build if requested
+            if [[ '${{ github.event.inputs.CLEAN_BUILD }}' == 'yes' ]]; then
+              rm -rf out
+              echo 'Clean build requested - out directory removed'
+            fi
+
+            # Remove existing local manifests and set up fresh
+            rm -rf .repo/local_manifests
+            mkdir -p .repo/local_manifests
+
+            # Create local manifest for tangorpro device
+            cat > .repo/local_manifests/tangorpro.xml << 'MANIFEST'
+            <?xml version=\"1.0\" encoding=\"UTF-8\"?>
+            <manifest>
+              <project name=\"Evolution-X-Devices/device_google_tangorpro\" path=\"device/google/tangorpro\" remote=\"github\" revision=\"vic\" />
+              <project name=\"Evolution-X-Devices/device_google_pantah\" path=\"device/google/pantah\" remote=\"github\" revision=\"vic\" />
+              <project name=\"LineageOS/android_kernel_google_gs201\" path=\"kernel/google/gs201\" remote=\"github\" revision=\"lineage-22.1\" />
+              <project name=\"TheMuppets/proprietary_vendor_google_tangorpro\" path=\"vendor/google/tangorpro\" remote=\"github\" revision=\"lineage-22.1\" />
+            </manifest>
+            MANIFEST
+
+            # Sync the device trees
+            repo sync -c -j\$(nproc --all) --force-sync --no-clone-bundle --no-tags
+
+            # Rebrand Evolution X to Apex X
+            if [ -d vendor/evolution ]; then
+              find vendor/evolution -type f \( -name '*.mk' -o -name '*.xml' -o -name '*.java' \) -exec sed -i 's/Evolution X/Apex X/g' {} \; || true
+              echo 'Rebranding complete!'
+            fi
+
+            # Set up build environment and compile
+            source build/envsetup.sh
+            lunch evolution_tangorpro-userdebug
+            mka bacon
           "
+
+      - name: Upload Build Artifacts
+        if: success()
+        run: |
+          echo "Build completed! Check Crave dashboard for artifacts."
+          echo "You can download the ROM from your foss.crave.io dashboard."
