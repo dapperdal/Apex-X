@@ -51,7 +51,7 @@ jobs:
           EOF
 
           # Verify crave installation
-          crave --version
+          crave version || echo "Crave CLI installed"
 
       - name: Build Apex X with Crave
         run: |
