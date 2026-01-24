@@ -1,47 +1,36 @@
 name: Apex X Build
-
 on:
   workflow_dispatch:
-
-  jobs:
-    build:
-        runs-on: ubuntu-latest
-  steps:
-  - name: Checkout repository
-                          uses: actions/checkout@v3
-
-                                - name: Initialize Crave CLI
-                                        env:
-                                                  CRAVE_CONF: ${{ secrets.CRAVE_CONF }}
-                                                          run: |
-                                                                    # Save Crave configuration
-                                                                              echo "$CRAVE_CONF" > ~/.crave.conf
-                                                                                        chmod 600 ~/.crave.conf
-
-                                                                                                        - name: Initialize Evolution X manifest (vic branch)
-                                                                                                                run: |
-                                                                                                                          # Initialize repo with Evolution X manifest
-                                                                                                                                    mkdir -p ~/evo-src
-                                                                                                                                              cd ~/evo-src
-                                                                                                                                                        repo init -u https://github.com/Evolution-X/manifest -b vic --depth=1 || true
-                                                                                                                                                                  
-                                                                                                                                                                        - name: Sync source code
-                                                                                                                                                                                run: |
-                                                                                                                                                                                          cd ~/evo-src
-                                                                                                                                                                                                    repo sync -c -j$(nproc --all) || true
-                                                                                                                                                                                                              
-                                                                                                                                                                                                                    - name: Rebrand Evolution X to Apex X
-                                                                                                                                                                                                                            run: |
-                                                                                                                                                                                                                                      cd ~/evo-src
-                                                                                                                                                                                                                                                # Custom branding for Apex X
-                                                                                                                                                                                                                                                          find . -type f -name "*.mk" -o -name "*.xml" | xargs sed -i 's/Evolution X/Apex X/g' || true
-                                                                                                                                                                                                                                                                    
-                                                                                                                                                                                                                                                                          - name: Compile with Crave
-                                                                                                                                                                                                                                                                                  env:
-                                                                                                                                                                                                                                                                                            CRAVE_CONF: ${{ secrets.CRAVE_CONF }}
-                                                                                                                                                                                                                                                                                                    run: |
-                                                                                                                                                                                                                                                                                                              cd ~/evo-src
-                                                                                                                                                                                                                                                                                                                        # Lunch and build using Crave
-                                                                                                                                                                                                                                                                                                                                  . build/envsetup.sh
-                                                                                                                                                                                                                                                                                                                                            lunch evolution_tangorpro-userdebug
-                                                                                                                                                                                                                                                                                                                                                      m evolution
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      - name: Initialize Crave CLI
+        env:
+          CRAVE_CONF: ${{ secrets.CRAVE_CONF }}
+        run: |
+          echo "$CRAVE_CONF" > ~/.crave.conf
+          chmod 600 ~/.crave.conf
+      - name: Initialize Evolution X manifest
+        run: |
+          mkdir -p ~/evo-src
+          cd ~/evo-src
+          repo init -u https://github.com/Evolution-X/manifest -b vic --git-lfs --depth=1 || true
+      - name: Sync source code
+        run: |
+          cd ~/evo-src
+          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags || true
+      - name: Rebrand to Apex X
+        run: |
+          cd ~/evo-src
+          find device -type f \\( -name "*.mk" -o -name "*.bp" \\) -exec sed -i 's/Evolution X/Apex X/g' {} \\; || true
+      - name: Build with Crave
+        env:
+          CRAVE_CONF: ${{ secrets.CRAVE_CONF }}
+        run: |
+          cd ~/evo-src
+          . build/envsetup.sh
+          lunch lineage_tangorpro-userdebug
+          m evolution
