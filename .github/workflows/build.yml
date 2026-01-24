@@ -25,7 +25,7 @@ jobs:
       - name: Rebrand to Apex X
         run: |
           cd ~/evo-src
-          find device -type f \\( -name "*.mk" -o -name "*.bp" \\) -exec sed -i 's/Evolution X/Apex X/g' {} \\; || true
+          find device -name "*.mk" -o -name "*.bp" | xargs -r sed -i 's/Evolution X/Apex X/g' || true
       - name: Build with Crave
         env:
           CRAVE_CONF: ${{ secrets.CRAVE_CONF }}
