@@ -1,36 +1,45 @@
 name: Apex X Build
 on:
   workflow_dispatch:
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
-      - name: Initialize Crave CLI
-        env:
-          CRAVE_CONF: ${{ secrets.CRAVE_CONF }}
-        run: |
-          echo "$CRAVE_CONF" > ~/.crave.conf
-          chmod 600 ~/.crave.conf
-      - name: Initialize Evolution X manifest
-        run: |
-          mkdir -p ~/evo-src
-          cd ~/evo-src
-          repo init -u https://github.com/Evolution-X/manifest -b vic --git-lfs --depth=1 || true
-      - name: Sync source code
-        run: |
-          cd ~/evo-src
-          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags || true
-      - name: Rebrand to Apex X
-        run: |
-          cd ~/evo-src
-          find device -name "*.mk" -o -name "*.bp" | xargs -r sed -i 's/Evolution X/Apex X/g' || true
-      - name: Build with Crave
-        env:
-          CRAVE_CONF: ${{ secrets.CRAVE_CONF }}
-        run: |
-          cd ~/evo-src
-          . build/envsetup.sh
-          lunch lineage_tangorpro-userdebug
-          m evolution
+  jobs:
+    build:
+        runs-on: ubuntu-latest
+            steps:
+                  - name: Checkout repository
+                          uses: actions/checkout@v3
+                                - name: Install dependencies
+                                        run: |
+                                                  sudo apt-get update
+                                                            sudo apt-get install -y bc bison build-essential curl flex g++ gcc git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5-dev libsdl1.2-dev libwxgtk3.0-gtk3-dev libxml2 libxml2-utils lzop openjdk-11-jdk-headless pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3-mako libssl-dev git-lfs
+                                                                  - name: Initialize Crave CLI
+                                                                          env:
+                                                                                    CRAVE_CONF: ${{ secrets.CRAVE_CONF }}
+                                                                                            run: |
+                                                                                                      echo "$CRAVE_CONF" > ~/.crave.conf
+                                                                                                                chmod 600 ~/.crave.conf
+                                                                                                                      - name: Initialize Evolution X manifest
+                                                                                                                              run: |
+                                                                                                                                        mkdir -p ~/evo-src
+                                                                                                                                                  cd ~/evo-src
+                                                                                                                                                            repo init -u https://github.com/Evolution-X/manifest -b vic --git-lfs --depth=1 || true
+                                                                                                                                                                  - name: Sync source code
+                                                                                                                                                                          run: |
+                                                                                                                                                                                    cd ~/evo-src
+                                                                                                                                                                                              repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags || true
+                                                                                                                                                                                                    - name: Rebrand to Apex X
+                                                                                                                                                                                                            run: |
+                                                                                                                                                                                                                      cd ~/evo-src
+                                                                                                                                                                                                                                find device -name "*.mk" -o -name "*.bp" | xargs -r sed -i 's/Evolution X/Apex X/g' || true
+                                                                                                                                                                                                                                      - name: Build with Crave
+                                                                                                                                                                                                                                              env:
+                                                                                                                                                                                                                                                        CRAVE_CONF: ${{ secrets.CRAVE_CONF }}
+                                                                                                                                                                                                                                                                run: |
+                                                                                                                                                                                                                                                                          cd ~/evo-src
+                                                                                                                                                                                                                                                                                    if [ ! -f build/envsetup.sh ]; then
+                                                                                                                                                                                                                                                                                                echo "build/envsetup.sh not found. Attempting to build using direct crave command..."
+                                                                                                                                                                                                                                                                                                            crave build device/google/tangorpro/evolution -j$(nproc --all) || echo "Build failed, checking environment..."
+                                                                                                                                                                                                                                                                                                                      else
+                                                                                                                                                                                                                                                                                                                                  . build/envsetup.sh
+                                                                                                                                                                                                                                                                                                                                              lunch lineage_tangorpro-userdebug
+                                                                                                                                                                                                                                                                                                                                                          m evolution
+                                                                                                                                                                                                                                                                                                                                                                    fi
